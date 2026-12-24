@@ -38,7 +38,7 @@ COPY ./json_merge/update_json.c .
 RUN gcc -o update_json update_json.c -ljansson -static
 
 # Step 2: Config Stage to fetch environment files
-FROM ubuntu:24.04 AS config
+FROM --platform=$BUILDPLATFORM ubuntu:24.04 AS config
 ARG PLAYGROUND_REF
 RUN apt-get update && apt-get install -y git \
     && git init -q cardano-playground \

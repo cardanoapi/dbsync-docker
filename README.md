@@ -5,7 +5,7 @@ The official [cardano-db-sync](https://github.com/IntersectMBO/cardano-db-sync) 
 
 - **Change only what you need.** `DB_SYNC_CONFIG` points to a small JSON file that is merged into the network's config. The official image needs the complete config there.
 - **Network configs from [cardano-playground](https://github.com/input-output-hk/cardano-playground/tree/main/docs/environments)**, fixed to one commit.
-- **Built automatically** for the latest cardano-db-sync release (linux/amd64).
+- **Built automatically** for the latest cardano-db-sync release, for linux/amd64 and linux/arm64.
 
 If you don't need to change db-sync options, use the [official image](https://github.com/IntersectMBO/cardano-db-sync/blob/master/doc/docker.md). Its snapshot restore (`RESTORE_SNAPSHOT`) is not available here.
 
@@ -56,7 +56,7 @@ Example for `DB_SYNC_CONFIG` ([all options](https://github.com/IntersectMBO/card
 
 ## Versions
 
-- The image tag is the cardano-db-sync version.
+- The image tag is the cardano-db-sync version. Images from before 13.8.0.0 are linux/amd64 only.
 - The latest release is rebuilt every night under the same tag. Pin the digest (`:13.8.0.0@sha256:...`) if you need the exact same image.
 - To build another version, run the workflow "Build and Push Docker Image" with `dbsync_ref`, or build it yourself:
 
