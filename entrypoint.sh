@@ -22,37 +22,7 @@ fi;
 
 export CARDANO_NODE_SOCKET_PATH="/node-ipc/node.socket"
 
-WAIT_FOR_NODE_SYNC=$(echo -n "${WAIT_FOR_NODE_SYNC:-}" | tr '[:upper:]' '[:lower:]')
-
-
-if [[ "${WAIT_FOR_NODE_SYNC,,}" =~ ^(y|yes|1|true)$ ]]; then
-  until [ -S $CARDANO_NODE_SOCKET_PATH ]; do
-    echo Waiting for $CARDANO_NODE_SOCKET_PATH
-    sleep 10
-  done
-
-
-  DB_MAX_BLOCK=$(psql -h $PGHOST $PGDATABASE -U $PGUSER -t -c 'select max (block_no) from block;')
-    # Ensure DB_MAX_BLOCK is a valid integer, if not, exit with an error
-    if ! [[ "$DB_MAX_BLOCK" =~ ^[0-9]+$ ]]; then
-      echo "Block in db:"$DB_MAX_BLOCK
-      DB_MAX_BLOCK=0
-    fi
-  NODE_CUR_BLOCK=0
-  while [ $NODE_CUR_BLOCK -lt $DB_MAX_BLOCK ]; do
-    NODE_STATUS="$(cardano-cli query tip --mainnet 2>/dev/null || true)"
-    NODE_CUR_BLOCK="$(jq -e -r '.block' <<<"$NODE_STATUS" 2>/dev/null || true)"
-    echo "Waiting... Sync progress at $NODE_CUR_BLOCK /$DB_MAX_BLOCK"
-    sleep 10
-  done
-fi
-
 mkdir -p log-dir
-if [[ "${DISABLE_LEDGER:-N}" == "Y" ]]; then
-  LEDGER_OPTS="--disable-ledger"
-else
-  LEDGER_OPTS="--state-dir /var/lib/cexplorer"
-fi
 
 
 ### set configuration home based on the network
@@ -102,6 +72,45 @@ else  ## both NETWORK and DB_SYNC_CONFIG are set
 fi
 
 
+# db-sync 13.7 replaced --disable-ledger with a config option.
+# The new file stays in the network's folder, because the config refers to files next to it.
+if [[ "${DISABLE_LEDGER:-N}" == "Y" ]]; then
+  NO_LEDGER_CONFIG="$CONFIG_HOME/$NETWORK/no-ledger-config.json"
+  jq '.insert_options.ledger = "disable"' "$DB_SYNC_CONFIG" > "$NO_LEDGER_CONFIG"
+  DB_SYNC_CONFIG="$NO_LEDGER_CONFIG"
+fi
+
+
+### optionally wait until the node has reached the newest block in the database
+
+WAIT_FOR_NODE_SYNC=$(echo -n "${WAIT_FOR_NODE_SYNC:-}" | tr '[:upper:]' '[:lower:]')
+
+if [[ "$WAIT_FOR_NODE_SYNC" =~ ^(y|yes|1|true)$ ]]; then
+  until [ -S "$CARDANO_NODE_SOCKET_PATH" ]; do
+    echo "Waiting for $CARDANO_NODE_SOCKET_PATH"
+    sleep 10
+  done
+
+  if [ "$NETWORK" == "mainnet" ]; then
+    NETWORK_ID=(--mainnet)
+  else
+    NETWORK_ID=(--testnet-magic "$(jq -r '.networkMagic' "$CONFIG_HOME/$NETWORK/shelley-genesis.json")")
+  fi
+
+  # A new database has no block table yet. psql then prints an error and there is nothing to wait for.
+  DB_BLOCK=$(psql -tA -c 'select max(block_no) from block;' || true)
+  [[ "$DB_BLOCK" =~ ^[0-9]+$ ]] || DB_BLOCK=0
+
+  NODE_BLOCK=0
+  while [ "$NODE_BLOCK" -lt "$DB_BLOCK" ]; do
+    NODE_BLOCK=$(cardano-cli query tip "${NETWORK_ID[@]}" | jq -r '.block' || true)
+    [[ "$NODE_BLOCK" =~ ^[0-9]+$ ]] || NODE_BLOCK=0
+    echo "Waiting for the node: block $NODE_BLOCK of $DB_BLOCK"
+    [ "$NODE_BLOCK" -ge "$DB_BLOCK" ] || sleep 10
+  done
+fi
+
+
 SCHEMA_DIR=$(find /nix/store -maxdepth 1 -type d -name '*-schema' -print -quit)
 
 
@@ -109,12 +118,12 @@ echo '>' cardano-db-sync \
   --config "$DB_SYNC_CONFIG" \
   --socket-path "$CARDANO_NODE_SOCKET_PATH" \
   --schema-dir ${SCHEMA_DIR} \
-  ${LEDGER_OPTS} \
+  --state-dir /var/lib/cexplorer \
   ${EXTRA_DB_SYNC_ARGS:-}
 
 exec cardano-db-sync \
   --config "$DB_SYNC_CONFIG" \
   --socket-path "$CARDANO_NODE_SOCKET_PATH" \
   --schema-dir ${SCHEMA_DIR} \
-  ${LEDGER_OPTS} \
+  --state-dir /var/lib/cexplorer \
   ${EXTRA_DB_SYNC_ARGS:-}
