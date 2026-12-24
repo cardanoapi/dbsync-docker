@@ -5,7 +5,8 @@ set -euo pipefail
 
 gen_pgpass="$(find /nix/store  -maxdepth 1 -name '*gen-pgpass' -print -quit)"
 export PGPASSFILE=/configuration/pgpass
-$gen_pgpass
+# gen-pgpass does nothing when PGPASSFILE is already set (db-sync 13.8 and later)
+env -u PGPASSFILE "$gen_pgpass"
 
 
 ### set libpq env variables
