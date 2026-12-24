@@ -1,4 +1,7 @@
 ARG DBSYNC_TAG
+# cardano-playground commit that the network configs are taken from.
+# Newer configs can be unreadable for older db-sync versions, so move it together with DBSYNC_TAG.
+ARG PLAYGROUND_REF=cdb9928891c419ba5fd48b6ac42b749575858351
 
 FROM alpine:latest AS json_update
 
@@ -36,11 +39,14 @@ RUN gcc -o update_json update_json.c -ljansson -static
 
 # Step 2: Config Stage to fetch environment files
 FROM ubuntu:24.04 AS config
+ARG PLAYGROUND_REF
 RUN apt-get update && apt-get install -y git \
-    && git clone --depth 1 --filter=blob:none --sparse --no-checkout https://github.com/input-output-hk/cardano-playground.git \
+    && git init -q cardano-playground \
     && cd cardano-playground \
+    && git remote add origin https://github.com/input-output-hk/cardano-playground.git \
     && git sparse-checkout set docs/environments \
-    && git checkout
+    && git fetch -q --depth 1 --filter=blob:none origin "${PLAYGROUND_REF}" \
+    && git checkout -q FETCH_HEAD
 
 # Step 3: Final Stage
 # Declare ARG before FROM to allow its use in FROM
