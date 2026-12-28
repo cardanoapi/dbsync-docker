@@ -1,7 +1,7 @@
 ARG DBSYNC_TAG
 # cardano-playground commit that the network configs are taken from.
 # Newer configs can be unreadable for older db-sync versions, so move it together with DBSYNC_TAG.
-ARG PLAYGROUND_REF=cdb9928891c419ba5fd48b6ac42b749575858351
+ARG PLAYGROUND_REF=c8d7b74b11d7521c6c0cb63addaa87a42f19161b
 
 FROM alpine:latest AS json_update
 
